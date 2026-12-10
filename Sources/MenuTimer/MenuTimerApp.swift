@@ -28,11 +28,14 @@ final class MenuTimerDelegate: NSObject, NSApplicationDelegate {
 
         popover = NSPopover()
         popover.behavior = .transient
-        popover.contentSize = NSSize(width: 320, height: 420)
+        popover.contentSize = NSSize(width: 320, height: 390)
         popover.contentViewController = NSHostingController(rootView: TimerPanel(timer: countdown))
 
         countdown.onDisplayChange = { [weak self] label in
             self?.setStatusLabel(label)
+        }
+        countdown.onCompactLayoutChange = { [weak self] isCompact in
+            self?.popover.contentSize = NSSize(width: 320, height: isCompact ? 260 : 390)
         }
         setStatusLabel(countdown.menuBarLabel)
     }
@@ -63,6 +66,7 @@ final class CountdownTimer: ObservableObject {
     @Published var finished = false
     @Published private(set) var totalDurationSeconds = 0
     var onDisplayChange: ((String) -> Void)?
+    var onCompactLayoutChange: ((Bool) -> Void)?
 
     private var ticker: Timer?
     private var endDate: Date?
@@ -92,6 +96,7 @@ final class CountdownTimer: ObservableObject {
         endDate = Date().addingTimeInterval(TimeInterval(remainingSeconds))
         startTicker()
         notifyLabelChanged()
+        onCompactLayoutChange?(true)
     }
 
     func pauseOrResume() {
@@ -119,6 +124,7 @@ final class CountdownTimer: ObservableObject {
         isRunning = false
         finished = false
         notifyLabelChanged()
+        onCompactLayoutChange?(false)
     }
 
     private func tick() {
@@ -134,6 +140,7 @@ final class CountdownTimer: ObservableObject {
             self.endDate = nil
             isRunning = false
             finished = true
+            onCompactLayoutChange?(false)
             NSSound.beep()
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
                 guard granted else { return }
@@ -177,28 +184,6 @@ struct TimerPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("Minuteur", systemImage: "timer")
-                    .font(.headline)
-                Spacer()
-                if timer.isRunning || timer.remainingSeconds > 0 {
-                    Text(timer.isRunning ? "En cours" : "En pause")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Menu {
-                    Button {
-                        NSApplication.shared.terminate(nil)
-                    } label: {
-                        Label("Quitter", systemImage: "power")
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                }
-                .menuStyle(.borderlessButton)
-                .help("Autres options")
-            }
-
             if timer.remainingSeconds > 0 {
                 VStack(spacing: 18) {
                     ZStack {
@@ -289,7 +274,7 @@ struct TimerPanel: View {
             }
         }
         .padding(14)
-        .frame(width: 320, height: 420)
+        .frame(width: 320, height: timer.remainingSeconds > 0 ? 260 : 390)
     }
 }
 
