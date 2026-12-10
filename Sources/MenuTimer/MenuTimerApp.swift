@@ -56,22 +56,29 @@ final class MenuTimerDelegate: NSObject, NSApplicationDelegate {
         blinkTimer?.invalidate()
         blinkTimer = nil
         blinkIsVisible = true
-        renderStatusLabel(label, color: shouldBlink ? .systemRed : .labelColor)
+        statusItem.button?.wantsLayer = true
+        statusItem.button?.layer?.cornerRadius = 5
+        renderStatusLabel(label)
+        setStatusBackground(shouldBlink ? .systemRed : .clear)
 
         guard shouldBlink else { return }
         blinkTimer = Timer.scheduledTimer(withTimeInterval: 0.55, repeats: true) { [weak self] _ in
             guard let self else { return }
             self.blinkIsVisible.toggle()
-            self.renderStatusLabel(label, color: self.blinkIsVisible ? .systemRed : .clear)
+            self.setStatusBackground(self.blinkIsVisible ? .systemRed : .clear)
         }
     }
 
-    private func renderStatusLabel(_ label: String, color: NSColor) {
+    private func renderStatusLabel(_ label: String) {
         let font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium)
         statusItem.button?.attributedTitle = NSAttributedString(
             string: label,
-            attributes: [.font: font, .foregroundColor: color]
+            attributes: [.font: font, .foregroundColor: NSColor.labelColor]
         )
+    }
+
+    private func setStatusBackground(_ color: NSColor) {
+        statusItem.button?.layer?.backgroundColor = color.cgColor
     }
 }
 
