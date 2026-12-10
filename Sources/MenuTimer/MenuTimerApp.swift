@@ -28,7 +28,7 @@ final class MenuTimerDelegate: NSObject, NSApplicationDelegate {
 
         popover = NSPopover()
         popover.behavior = .transient
-        popover.contentSize = NSSize(width: 320, height: 470)
+        popover.contentSize = NSSize(width: 320, height: 420)
         popover.contentViewController = NSHostingController(rootView: TimerPanel(timer: countdown))
 
         countdown.onDisplayChange = { [weak self] label in
@@ -167,16 +167,16 @@ struct TimerPanel: View {
     @ObservedObject var timer: CountdownTimer
 
     private let presets = [
-        TimerPreset(minutes: 5, subtitle: "Petite pause", symbol: "cup.and.saucer"),
-        TimerPreset(minutes: 10, subtitle: "Courte tâche", symbol: "bolt"),
-        TimerPreset(minutes: 15, subtitle: "Session courte", symbol: "hourglass"),
-        TimerPreset(minutes: 25, subtitle: "Pomodoro", symbol: "scope"),
-        TimerPreset(minutes: 30, subtitle: "Demi-heure", symbol: "clock"),
-        TimerPreset(minutes: 60, subtitle: "Session longue", symbol: "timer")
+        TimerPreset(minutes: 5, symbol: "cup.and.saucer"),
+        TimerPreset(minutes: 10, symbol: "bolt"),
+        TimerPreset(minutes: 15, symbol: "hourglass"),
+        TimerPreset(minutes: 25, symbol: "scope"),
+        TimerPreset(minutes: 30, symbol: "clock"),
+        TimerPreset(minutes: 60, symbol: "timer")
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Label("Minuteur", systemImage: "timer")
                     .font(.headline)
@@ -235,47 +235,42 @@ struct TimerPanel: View {
                     }
                 }
             } else {
-                Text("Choisir une durée")
-                    .font(.subheadline.weight(.semibold))
                 ScrollView {
-                    VStack(spacing: 7) {
+                    VStack(spacing: 6) {
                         ForEach(presets) { preset in
                             Button {
                                 withAnimation(.easeInOut(duration: 0.25)) {
                                     timer.start(minutes: preset.minutes)
                                 }
                             } label: {
-                                HStack(spacing: 12) {
+                                HStack(spacing: 10) {
                                     Image(systemName: preset.symbol)
                                         .font(.system(size: 15, weight: .medium))
                                         .foregroundStyle(Color.accentColor)
                                         .frame(width: 22)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("\(preset.minutes) minutes")
-                                            .font(.body.weight(.medium))
-                                        Text(preset.subtitle)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
+                                    Text("\(preset.minutes) minutes")
+                                        .font(.body.weight(.medium))
                                     Spacer()
                                     Image(systemName: "chevron.right")
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(.tertiary)
                                 }
+                                .padding(.horizontal, 12)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
+                                .frame(height: 42)
+                                .contentShape(RoundedRectangle(cornerRadius: 9))
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.large)
+                            .buttonStyle(QuickDurationButtonStyle())
                             .accessibilityLabel("Démarrer un minuteur de \(preset.minutes) minutes")
                         }
                     }
                 }
                 .scrollIndicators(.hidden)
+                .frame(height: 282)
 
                 Divider()
                 HStack(spacing: 8) {
-                    Text("Autre durée")
+                    Text("Autre")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     TextField("Minutes", text: $timer.minutesInput)
@@ -293,14 +288,29 @@ struct TimerPanel: View {
                     .foregroundStyle(.green)
             }
         }
-        .padding(16)
-        .frame(width: 320, height: 470)
+        .padding(14)
+        .frame(width: 320, height: 420)
     }
 }
 
 private struct TimerPreset: Identifiable {
     let minutes: Int
-    let subtitle: String
     let symbol: String
     var id: Int { minutes }
+}
+
+private struct QuickDurationButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background {
+                RoundedRectangle(cornerRadius: 9)
+                    .fill(Color.primary.opacity(configuration.isPressed ? 0.13 : 0.055))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 9)
+                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+            }
+            .scaleEffect(configuration.isPressed ? 0.985 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
 }
