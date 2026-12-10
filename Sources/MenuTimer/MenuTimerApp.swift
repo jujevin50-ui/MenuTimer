@@ -18,6 +18,8 @@ final class MenuTimerDelegate: NSObject, NSApplicationDelegate {
     private let countdown = CountdownTimer()
     private var statusItem: NSStatusItem!
     private var popover: NSPopover!
+    private var blinkTimer: Timer?
+    private var blinkIsVisible = true
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: 58)
@@ -31,16 +33,17 @@ final class MenuTimerDelegate: NSObject, NSApplicationDelegate {
         popover.contentSize = NSSize(width: 320, height: 390)
         popover.contentViewController = NSHostingController(rootView: TimerPanel(timer: countdown))
 
-        countdown.onDisplayChange = { [weak self] label in
-            self?.setStatusLabel(label)
+        countdown.onDisplayChange = { [weak self] label, shouldBlink in
+            self?.setStatusLabel(label, shouldBlink: shouldBlink)
         }
         countdown.onCompactLayoutChange = { [weak self] isCompact in
             self?.popover.contentSize = NSSize(width: 320, height: isCompact ? 280 : 390)
         }
-        setStatusLabel(countdown.menuBarLabel)
+        setStatusLabel(countdown.menuBarLabel, shouldBlink: false)
     }
 
     @objc private func togglePopover(_ sender: AnyObject?) {
+        countdown.acknowledgeCompletion()
         guard let button = statusItem.button else { return }
         if popover.isShown {
             popover.performClose(sender)
@@ -49,11 +52,25 @@ final class MenuTimerDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func setStatusLabel(_ label: String) {
+    private func setStatusLabel(_ label: String, shouldBlink: Bool) {
+        blinkTimer?.invalidate()
+        blinkTimer = nil
+        blinkIsVisible = true
+        renderStatusLabel(label, color: shouldBlink ? .systemRed : .labelColor)
+
+        guard shouldBlink else { return }
+        blinkTimer = Timer.scheduledTimer(withTimeInterval: 0.55, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            self.blinkIsVisible.toggle()
+            self.renderStatusLabel(label, color: self.blinkIsVisible ? .systemRed : .clear)
+        }
+    }
+
+    private func renderStatusLabel(_ label: String, color: NSColor) {
         let font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium)
         statusItem.button?.attributedTitle = NSAttributedString(
             string: label,
-            attributes: [.font: font]
+            attributes: [.font: font, .foregroundColor: color]
         )
     }
 }
@@ -65,13 +82,15 @@ final class CountdownTimer: ObservableObject {
     @Published var minutesInput = "5"
     @Published var finished = false
     @Published private(set) var totalDurationSeconds = 0
-    var onDisplayChange: ((String) -> Void)?
+    @Published private(set) var completionAcknowledged = false
+    var onDisplayChange: ((String, Bool) -> Void)?
     var onCompactLayoutChange: ((Bool) -> Void)?
 
     private var ticker: Timer?
     private var endDate: Date?
 
     var menuBarLabel: String {
+        if finished { return "00:00" }
         guard isRunning || remainingSeconds > 0 else { return "Timer" }
         return format(remainingSeconds)
     }
@@ -92,6 +111,7 @@ final class CountdownTimer: ObservableObject {
         remainingSeconds = minutes * 60
         totalDurationSeconds = remainingSeconds
         finished = false
+        completionAcknowledged = false
         isRunning = true
         endDate = Date().addingTimeInterval(TimeInterval(remainingSeconds))
         startTicker()
@@ -123,8 +143,15 @@ final class CountdownTimer: ObservableObject {
         totalDurationSeconds = 0
         isRunning = false
         finished = false
+        completionAcknowledged = false
         notifyLabelChanged()
         onCompactLayoutChange?(false)
+    }
+
+    func acknowledgeCompletion() {
+        guard finished, !completionAcknowledged else { return }
+        completionAcknowledged = true
+        notifyLabelChanged()
     }
 
     private func tick() {
@@ -132,7 +159,6 @@ final class CountdownTimer: ObservableObject {
         let updatedSeconds = max(0, Int(ceil(endDate.timeIntervalSinceNow)))
         guard updatedSeconds != remainingSeconds else { return }
         remainingSeconds = updatedSeconds
-        notifyLabelChanged()
 
         if remainingSeconds == 0 {
             ticker?.invalidate()
@@ -140,6 +166,7 @@ final class CountdownTimer: ObservableObject {
             self.endDate = nil
             isRunning = false
             finished = true
+            completionAcknowledged = false
             onCompactLayoutChange?(false)
             NSSound.beep()
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
@@ -152,6 +179,7 @@ final class CountdownTimer: ObservableObject {
                 UNUserNotificationCenter.current().add(request)
             }
         }
+        notifyLabelChanged()
     }
 
     private func startTicker() {
@@ -162,7 +190,7 @@ final class CountdownTimer: ObservableObject {
     }
 
     private func notifyLabelChanged() {
-        onDisplayChange?(menuBarLabel)
+        onDisplayChange?(menuBarLabel, finished && !completionAcknowledged)
     }
 
     func format(_ seconds: Int) -> String {
