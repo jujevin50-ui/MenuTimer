@@ -28,7 +28,7 @@ final class MenuTimerDelegate: NSObject, NSApplicationDelegate {
 
         popover = NSPopover()
         popover.behavior = .transient
-        popover.contentSize = NSSize(width: 260, height: 190)
+        popover.contentSize = NSSize(width: 320, height: 470)
         popover.contentViewController = NSHostingController(rootView: TimerPanel(timer: countdown))
 
         countdown.onDisplayChange = { [weak self] label in
@@ -61,6 +61,7 @@ final class CountdownTimer: ObservableObject {
     @Published var isRunning = false
     @Published var minutesInput = "5"
     @Published var finished = false
+    @Published private(set) var totalDurationSeconds = 0
     var onDisplayChange: ((String) -> Void)?
 
     private var ticker: Timer?
@@ -71,9 +72,21 @@ final class CountdownTimer: ObservableObject {
         return format(remainingSeconds)
     }
 
+    var progress: Double {
+        guard totalDurationSeconds > 0 else { return 0 }
+        return Double(remainingSeconds) / Double(totalDurationSeconds)
+    }
+
     func start() {
-        guard let minutes = Int(minutesInput), minutes > 0 else { return }
+        guard let minutes = Int(minutesInput) else { return }
+        start(minutes: minutes)
+    }
+
+    func start(minutes: Int) {
+        guard minutes > 0 else { return }
+        minutesInput = String(minutes)
         remainingSeconds = minutes * 60
+        totalDurationSeconds = remainingSeconds
         finished = false
         isRunning = true
         endDate = Date().addingTimeInterval(TimeInterval(remainingSeconds))
@@ -102,6 +115,7 @@ final class CountdownTimer: ObservableObject {
         ticker = nil
         endDate = nil
         remainingSeconds = 0
+        totalDurationSeconds = 0
         isRunning = false
         finished = false
         notifyLabelChanged()
@@ -152,38 +166,141 @@ final class CountdownTimer: ObservableObject {
 struct TimerPanel: View {
     @ObservedObject var timer: CountdownTimer
 
+    private let presets = [
+        TimerPreset(minutes: 5, subtitle: "Petite pause", symbol: "cup.and.saucer"),
+        TimerPreset(minutes: 10, subtitle: "Courte tâche", symbol: "bolt"),
+        TimerPreset(minutes: 15, subtitle: "Session courte", symbol: "hourglass"),
+        TimerPreset(minutes: 25, subtitle: "Pomodoro", symbol: "scope"),
+        TimerPreset(minutes: 30, subtitle: "Demi-heure", symbol: "clock"),
+        TimerPreset(minutes: 60, subtitle: "Session longue", symbol: "timer")
+    ]
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Minuteur").font(.headline)
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Label("Minuteur", systemImage: "timer")
+                    .font(.headline)
+                Spacer()
+                if timer.isRunning || timer.remainingSeconds > 0 {
+                    Text(timer.isRunning ? "En cours" : "En pause")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Menu {
+                    Button {
+                        NSApplication.shared.terminate(nil)
+                    } label: {
+                        Label("Quitter", systemImage: "power")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .help("Autres options")
+            }
+
             if timer.remainingSeconds > 0 {
-                Text(timer.format(timer.remainingSeconds))
-                    .font(.system(size: 34, weight: .medium, design: .monospaced))
-                    .frame(maxWidth: .infinity)
-                HStack {
-                    Button(timer.isRunning ? "Pause" : "Reprendre") { timer.pauseOrResume() }
-                    Button("Réinitialiser") { timer.reset() }
+                VStack(spacing: 18) {
+                    ZStack {
+                        Circle()
+                            .stroke(Color.primary.opacity(0.08), lineWidth: 7)
+                        Circle()
+                            .trim(from: 0, to: timer.progress)
+                            .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                        Text(timer.format(timer.remainingSeconds))
+                            .font(.system(size: 34, weight: .medium, design: .monospaced))
+                            .contentTransition(.opacity)
+                    }
+                    .frame(width: 148, height: 148)
+                    .animation(.easeInOut(duration: 0.35), value: timer.progress)
+
+                    HStack(spacing: 10) {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) { timer.pauseOrResume() }
+                        } label: {
+                            Label(timer.isRunning ? "Pause" : "Reprendre", systemImage: timer.isRunning ? "pause.fill" : "play.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) { timer.reset() }
+                        } label: {
+                            Label("Réinitialiser", systemImage: "arrow.counterclockwise")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                    }
                 }
             } else {
+                Text("Choisir une durée")
+                    .font(.subheadline.weight(.semibold))
+                ScrollView {
+                    VStack(spacing: 7) {
+                        ForEach(presets) { preset in
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.25)) {
+                                    timer.start(minutes: preset.minutes)
+                                }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: preset.symbol)
+                                        .font(.system(size: 15, weight: .medium))
+                                        .foregroundStyle(Color.accentColor)
+                                        .frame(width: 22)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("\(preset.minutes) minutes")
+                                            .font(.body.weight(.medium))
+                                        Text(preset.subtitle)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.tertiary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                            .accessibilityLabel("Démarrer un minuteur de \(preset.minutes) minutes")
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+
+                Divider()
                 HStack(spacing: 8) {
+                    Text("Autre durée")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     TextField("Minutes", text: $timer.minutesInput)
-                        .frame(width: 65)
+                        .frame(width: 58)
                         .textFieldStyle(.roundedBorder)
-                    Text("minutes")
-                    Spacer()
                     Button("Démarrer") { timer.start() }
+                        .buttonStyle(.bordered)
                         .keyboardShortcut(.defaultAction)
                 }
                 .onSubmit { timer.start() }
             }
+
             if timer.finished {
                 Label("Temps écoulé", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
             }
-            Divider()
-            Button("Quitter") { NSApplication.shared.terminate(nil) }
-                .keyboardShortcut("q")
         }
         .padding(16)
-        .frame(width: 260)
+        .frame(width: 320, height: 470)
     }
+}
+
+private struct TimerPreset: Identifiable {
+    let minutes: Int
+    let subtitle: String
+    let symbol: String
+    var id: Int { minutes }
 }
