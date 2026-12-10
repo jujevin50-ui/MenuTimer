@@ -10,8 +10,9 @@ struct MenuTimerApp: App {
             TimerPanel(timer: timer)
         } label: {
             Text(timer.menuBarLabel)
-                .monospacedDigit()
-                .frame(width: 76, alignment: .trailing)
+                .font(.system(size: 12, weight: .medium, design: .monospaced))
+                .frame(width: 52, alignment: .trailing)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .menuBarExtraStyle(.window)
     }
@@ -28,7 +29,7 @@ final class CountdownTimer: ObservableObject {
 
     var menuBarLabel: String {
         guard isRunning || remainingSeconds > 0 else { return "⏱ Timer" }
-        return "⏱ \(format(remainingSeconds))"
+        return format(remainingSeconds)
     }
 
     func start() {
@@ -95,7 +96,7 @@ final class CountdownTimer: ObservableObject {
     }
 
     func format(_ seconds: Int) -> String {
-        String(format: "%d:%02d", seconds / 60, seconds % 60)
+        String(format: "%02d:%02d", seconds / 60, seconds % 60)
     }
 }
 
