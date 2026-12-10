@@ -11,6 +11,7 @@ struct MenuTimerApp: App {
         } label: {
             Text(timer.menuBarLabel)
                 .monospacedDigit()
+                .frame(width: 76, alignment: .trailing)
         }
         .menuBarExtraStyle(.window)
     }
