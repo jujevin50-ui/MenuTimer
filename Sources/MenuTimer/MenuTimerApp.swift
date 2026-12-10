@@ -1,20 +1,57 @@
-import SwiftUI
 import AppKit
+import SwiftUI
+import UserNotifications
 
 @main
 struct MenuTimerApp: App {
-    @StateObject private var timer = CountdownTimer()
+    @NSApplicationDelegateAdaptor(MenuTimerDelegate.self) private var appDelegate
 
     var body: some Scene {
-        MenuBarExtra {
-            TimerPanel(timer: timer)
-        } label: {
-            Text(timer.menuBarLabel)
-                .font(.system(size: 12, weight: .medium, design: .monospaced))
-                .frame(width: 52, alignment: .trailing)
-                .fixedSize(horizontal: false, vertical: true)
+        Settings {
+            EmptyView()
         }
-        .menuBarExtraStyle(.window)
+    }
+}
+
+@MainActor
+final class MenuTimerDelegate: NSObject, NSApplicationDelegate {
+    private let countdown = CountdownTimer()
+    private var statusItem: NSStatusItem!
+    private var popover: NSPopover!
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        statusItem = NSStatusBar.system.statusItem(withLength: 58)
+        statusItem.length = 58
+        statusItem.button?.target = self
+        statusItem.button?.action = #selector(togglePopover(_:))
+        statusItem.button?.sendAction(on: .leftMouseUp)
+
+        popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentSize = NSSize(width: 260, height: 190)
+        popover.contentViewController = NSHostingController(rootView: TimerPanel(timer: countdown))
+
+        countdown.onDisplayChange = { [weak self] label in
+            self?.setStatusLabel(label)
+        }
+        setStatusLabel(countdown.menuBarLabel)
+    }
+
+    @objc private func togglePopover(_ sender: AnyObject?) {
+        guard let button = statusItem.button else { return }
+        if popover.isShown {
+            popover.performClose(sender)
+        } else {
+            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        }
+    }
+
+    private func setStatusLabel(_ label: String) {
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium)
+        statusItem.button?.attributedTitle = NSAttributedString(
+            string: label,
+            attributes: [.font: font]
+        )
     }
 }
 
@@ -24,11 +61,13 @@ final class CountdownTimer: ObservableObject {
     @Published var isRunning = false
     @Published var minutesInput = "5"
     @Published var finished = false
+    var onDisplayChange: ((String) -> Void)?
+
     private var ticker: Timer?
     private var endDate: Date?
 
     var menuBarLabel: String {
-        guard isRunning || remainingSeconds > 0 else { return "⏱ Timer" }
+        guard isRunning || remainingSeconds > 0 else { return "Timer" }
         return format(remainingSeconds)
     }
 
@@ -38,8 +77,8 @@ final class CountdownTimer: ObservableObject {
         finished = false
         isRunning = true
         endDate = Date().addingTimeInterval(TimeInterval(remainingSeconds))
-        ticker?.invalidate()
         startTicker()
+        notifyLabelChanged()
     }
 
     func pauseOrResume() {
@@ -49,11 +88,13 @@ final class CountdownTimer: ObservableObject {
             isRunning = false
             endDate = nil
             ticker?.invalidate()
+            ticker = nil
         } else {
             isRunning = true
             endDate = Date().addingTimeInterval(TimeInterval(remainingSeconds))
             startTicker()
         }
+        notifyLabelChanged()
     }
 
     func reset() {
@@ -63,11 +104,16 @@ final class CountdownTimer: ObservableObject {
         remainingSeconds = 0
         isRunning = false
         finished = false
+        notifyLabelChanged()
     }
 
     private func tick() {
         guard isRunning, let endDate else { return }
-        remainingSeconds = max(0, Int(ceil(endDate.timeIntervalSinceNow)))
+        let updatedSeconds = max(0, Int(ceil(endDate.timeIntervalSinceNow)))
+        guard updatedSeconds != remainingSeconds else { return }
+        remainingSeconds = updatedSeconds
+        notifyLabelChanged()
+
         if remainingSeconds == 0 {
             ticker?.invalidate()
             ticker = nil
@@ -89,18 +135,19 @@ final class CountdownTimer: ObservableObject {
 
     private func startTicker() {
         ticker?.invalidate()
-        // The deadline is authoritative; polling only refreshes the displayed second.
         ticker = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-            self?.tick()
+            Task { @MainActor in self?.tick() }
         }
+    }
+
+    private func notifyLabelChanged() {
+        onDisplayChange?(menuBarLabel)
     }
 
     func format(_ seconds: Int) -> String {
         String(format: "%02d:%02d", seconds / 60, seconds % 60)
     }
 }
-
-import UserNotifications
 
 struct TimerPanel: View {
     @ObservedObject var timer: CountdownTimer
@@ -110,8 +157,7 @@ struct TimerPanel: View {
             Text("Minuteur").font(.headline)
             if timer.remainingSeconds > 0 {
                 Text(timer.format(timer.remainingSeconds))
-                    .font(.system(size: 34, weight: .medium, design: .rounded))
-                    .monospacedDigit()
+                    .font(.system(size: 34, weight: .medium, design: .monospaced))
                     .frame(maxWidth: .infinity)
                 HStack {
                     Button(timer.isRunning ? "Pause" : "Reprendre") { timer.pauseOrResume() }
