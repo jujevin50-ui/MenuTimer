@@ -35,7 +35,7 @@ final class MenuTimerDelegate: NSObject, NSApplicationDelegate {
             self?.setStatusLabel(label)
         }
         countdown.onCompactLayoutChange = { [weak self] isCompact in
-            self?.popover.contentSize = NSSize(width: 320, height: isCompact ? 260 : 390)
+            self?.popover.contentSize = NSSize(width: 320, height: isCompact ? 280 : 390)
         }
         setStatusLabel(countdown.menuBarLabel)
     }
@@ -184,6 +184,22 @@ struct TimerPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Spacer()
+                Button {
+                    NSApplication.shared.terminate(nil)
+                } label: {
+                    Image(systemName: "power")
+                        .font(.system(size: 13, weight: .medium))
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help("Quitter")
+                .accessibilityLabel("Quitter le minuteur")
+            }
+
             if timer.remainingSeconds > 0 {
                 VStack(spacing: 18) {
                     ZStack {
@@ -274,7 +290,7 @@ struct TimerPanel: View {
             }
         }
         .padding(14)
-        .frame(width: 320, height: timer.remainingSeconds > 0 ? 260 : 390)
+        .frame(width: 320, height: timer.remainingSeconds > 0 ? 280 : 390)
     }
 }
 
