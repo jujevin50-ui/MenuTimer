@@ -220,6 +220,12 @@ struct TimerPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
+                if timer.finished {
+                    Label("Temps écoulé", systemImage: "checkmark.circle.fill")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.green)
+                        .transition(.opacity)
+                }
                 Spacer()
                 Button {
                     NSApplication.shared.terminate(nil)
@@ -319,11 +325,8 @@ struct TimerPanel: View {
                 .onSubmit { timer.start() }
             }
 
-            if timer.finished {
-                Label("Temps écoulé", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-            }
         }
+        .animation(.easeInOut(duration: 0.2), value: timer.finished)
         .padding(14)
         .frame(width: 320, height: timer.remainingSeconds > 0 ? 280 : 390)
     }
