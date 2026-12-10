@@ -57,7 +57,7 @@ final class MenuTimerDelegate: NSObject, NSApplicationDelegate {
         blinkTimer = nil
         blinkIsVisible = true
         statusItem.button?.wantsLayer = true
-        statusItem.button?.layer?.cornerRadius = 5
+        statusItem.button?.layer?.cornerRadius = 12
         renderStatusLabel(label)
         setStatusBackground(shouldBlink ? .systemRed : .clear)
 
