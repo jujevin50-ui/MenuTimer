@@ -23,6 +23,7 @@ final class CountdownTimer: ObservableObject {
     @Published var minutesInput = "5"
     @Published var finished = false
     private var ticker: Timer?
+    private var endDate: Date?
 
     var menuBarLabel: String {
         guard isRunning || remainingSeconds > 0 else { return "⏱ Timer" }
@@ -34,39 +35,41 @@ final class CountdownTimer: ObservableObject {
         remainingSeconds = minutes * 60
         finished = false
         isRunning = true
+        endDate = Date().addingTimeInterval(TimeInterval(remainingSeconds))
         ticker?.invalidate()
-        ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.tick() }
-        }
+        startTicker()
     }
 
     func pauseOrResume() {
         guard remainingSeconds > 0 else { return }
-        isRunning.toggle()
         if isRunning {
+            tick()
+            isRunning = false
+            endDate = nil
             ticker?.invalidate()
-            ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-                Task { @MainActor in self?.tick() }
-            }
         } else {
-            ticker?.invalidate()
+            isRunning = true
+            endDate = Date().addingTimeInterval(TimeInterval(remainingSeconds))
+            startTicker()
         }
     }
 
     func reset() {
         ticker?.invalidate()
         ticker = nil
+        endDate = nil
         remainingSeconds = 0
         isRunning = false
         finished = false
     }
 
     private func tick() {
-        guard remainingSeconds > 0 else { return }
-        remainingSeconds -= 1
+        guard isRunning, let endDate else { return }
+        remainingSeconds = max(0, Int(ceil(endDate.timeIntervalSinceNow)))
         if remainingSeconds == 0 {
             ticker?.invalidate()
             ticker = nil
+            self.endDate = nil
             isRunning = false
             finished = true
             NSSound.beep()
@@ -79,6 +82,14 @@ final class CountdownTimer: ObservableObject {
                 let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
                 UNUserNotificationCenter.current().add(request)
             }
+        }
+    }
+
+    private func startTicker() {
+        ticker?.invalidate()
+        // The deadline is authoritative; polling only refreshes the displayed second.
+        ticker = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            self?.tick()
         }
     }
 
